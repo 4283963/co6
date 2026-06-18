@@ -49,6 +49,21 @@ body {
   gap: 8px;
 }
 
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.checkbox {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  accent-color: #6366f1;
+}
+
 .control-group label {
   font-size: 14px;
   color: #cbd5e1;

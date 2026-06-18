@@ -13,6 +13,7 @@ function App() {
   const [perplexity, setPerplexity] = useState(30)
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [selectedCategories, setSelectedCategories] = useState([])
 
   const fetchData = async () => {
     setLoading(true)
@@ -23,6 +24,7 @@ function App() {
       }
       const res = await axios.get('/api/reduce', { params })
       setData(res.data)
+      setSelectedCategories(res.data.categories)
     } catch (err) {
       console.error('Fetch error:', err)
     } finally {
@@ -36,6 +38,15 @@ function App() {
 
   const getChartOption = () => {
     if (!data) return {}
+
+    const allX = data.points.map(p => p.x)
+    const allY = data.points.map(p => p.y)
+    const xMin = Math.min(...allX)
+    const xMax = Math.max(...allX)
+    const yMin = Math.min(...allY)
+    const yMax = Math.max(...allY)
+    const xPadding = (xMax - xMin) * 0.1
+    const yPadding = (yMax - yMin) * 0.1
 
     const seriesMap = {}
     data.categories.forEach(cat => {
@@ -54,7 +65,7 @@ function App() {
     const series = data.categories.map(cat => ({
       name: cat,
       type: 'scatter',
-      data: seriesMap[cat],
+      data: selectedCategories.includes(cat) ? seriesMap[cat] : [],
       symbolSize: 14,
       itemStyle: {
         color: CATEGORY_COLORS[cat] || '#6366f1',
@@ -68,8 +79,14 @@ function App() {
       }
     }))
 
+    const legendSelected = {}
+    data.categories.forEach(cat => {
+      legendSelected[cat] = selectedCategories.includes(cat)
+    })
+
     return {
       backgroundColor: 'transparent',
+      animation: false,
       title: {
         text: `${data.method.toUpperCase()} 降维可视化`,
         left: 'center',
@@ -100,7 +117,9 @@ function App() {
         top: 45,
         textStyle: { color: '#cbd5e1' },
         itemWidth: 12,
-        itemHeight: 12
+        itemHeight: 12,
+        selected: legendSelected,
+        selectedMode: true
       },
       grid: {
         left: '5%',
@@ -114,21 +133,29 @@ function App() {
         nameTextStyle: { color: '#94a3b8' },
         axisLine: { lineStyle: { color: '#334155' } },
         axisLabel: { color: '#94a3b8' },
-        splitLine: { lineStyle: { color: '#1e293b' } }
+        splitLine: { lineStyle: { color: '#1e293b' } },
+        min: xMin - xPadding,
+        max: xMax + xPadding,
+        scale: false
       },
       yAxis: {
         name: 'Y',
         nameTextStyle: { color: '#94a3b8' },
         axisLine: { lineStyle: { color: '#334155' } },
         axisLabel: { color: '#94a3b8' },
-        splitLine: { lineStyle: { color: '#1e293b' } }
+        splitLine: { lineStyle: { color: '#1e293b' } },
+        min: yMin - yPadding,
+        max: yMax + yPadding,
+        scale: false
       },
       series
     }
   }
 
   const categoryCounts = data ? data.points.reduce((acc, p) => {
-    acc[p.category] = (acc[p.category] || 0) + 1
+    if (selectedCategories.includes(p.category)) {
+      acc[p.category] = (acc[p.category] || 0) + 1
+    }
     return acc
   }, {}) : {}
 
@@ -174,6 +201,27 @@ function App() {
         >
           {loading ? '加载中...' : '重新计算'}
         </button>
+
+        <div className="control-group">
+          <label>学科过滤:</label>
+          {data && data.categories.map(cat => (
+            <label key={cat} className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={selectedCategories.includes(cat)}
+                onChange={(e) => {
+                  if (e.target.checked) {
+                    setSelectedCategories([...selectedCategories, cat])
+                  } else {
+                    setSelectedCategories(selectedCategories.filter(c => c !== cat))
+                  }
+                }}
+                className="checkbox"
+              />
+              <span style={{ color: CATEGORY_COLORS[cat] }}>{cat}</span>
+            </label>
+          ))}
+        </div>
       </div>
 
       <div className="chart-container">
@@ -184,6 +232,14 @@ function App() {
             option={getChartOption()}
             style={{ height: '580px', width: '100%' }}
             notMerge={true}
+            onEvents={{
+              legendselectchanged: (params) => {
+                const selected = Object.entries(params.selected)
+                  .filter(([_, isSelected]) => isSelected)
+                  .map(([name]) => name)
+                setSelectedCategories(selected)
+              }
+            }}
           />
         )}
       </div>
@@ -192,7 +248,7 @@ function App() {
         <div className="stats">
           <div className="stat-card">
             <div className="label">文献总数</div>
-            <div className="value">{data.points.length}</div>
+            <div className="value">{Object.values(categoryCounts).reduce((a, b) => a + b, 0)} / {data.points.length}</div>
           </div>
           {Object.entries(categoryCounts).map(([cat, count]) => (
             <div className="stat-card" key={cat}>
